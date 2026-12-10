@@ -33,6 +33,12 @@ WebSocketの受信処理は実行スレッドから分離しているため、�
 
 起動・ビルドはリポジトリ既存のnative構成に従い、Rustビルドと統合実行はSoftbank L40Sで行う。今回の接続確認では専用compose project `zkpi-opt-qomm-r10` とSSH tunnelを使用し、既存Omenデモを変更していない。gateway/frontendは `qomm-optimistic:demo-r4`、台帳は `qomm-optimistic:defmi-r12` で観測した。
 
+## 同じ見積もりの復旧
+
+参加者は自分の MP-SPDZ 永続ファイル、参加者鍵と認証付き暗号化チェックポイントを保持する。gateway は同じジョブと実行回を再開し、DeFMI の `defmivm.optimisticExecution` から元の入力ルート、親状態、登録期限を読み戻す。各参加者は自分の実行回のシェアと受諾済み見積もりのダイジェストを照合する。異議への応答では新しい乱数で共同証明を組み直す。登録期限と異議応答期限はチェーン上の元の値が適用される。
+
+この経路には、この版で固定した DeFMI VM と zkPI の参加者バイナリが必要になる。必要なシェア、鍵、受諾記録を失った参加者は復旧できない。gateway を復旧するときは、企業の依頼と実行回の対応を保管した outbox も使用する。
+
 ## 期限と失敗の意味
 
 challengeは元の期限より前、応答は応答期限より前だけ受け付ける。正しい一致証明はProvenへ進み、challenger担保を提案者へ移す。検証に通るが出力が矛盾する証明、または応答期限切れはRejectedとなり、提案者担保をchallengerへ移す。不正な証明bytesを送っただけでは即時に解決せず、検証エラーとなる。
