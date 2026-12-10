@@ -36,16 +36,16 @@ from other repositories is fetched at a fixed revision inside the build:
 | Input | Where pinned | Value |
 | --- | --- | --- |
 | Rust crates from `zkFMI/*` | `rust/Cargo.toml` (`rev =`), `rust/Cargo.lock` | built with `--locked` |
-| `zkFMI/defmi` (VM, launcher, genesis) | `ARG DEFMI_COMMIT` in `Dockerfile` | `1034c0a76c76a88e266ae6afef8a7ce4607c6f1f` |
-| `zkFMI/zkpi` (MP-SPDZ patches) | `ARG ZKPI_COMMIT` in `Dockerfile` | `38baa1a86bedd2b47d7439c57412d25a20f9c405` |
+| `zkFMI/defmi` (VM, launcher, genesis) | `workspace.dependencies.defmi.rev` | Read from `rust/Cargo.toml` at build time |
+| `zkFMI/zkpi` (MP-SPDZ patches) | `workspace.dependencies.zkpi.rev` | Read from `rust/Cargo.toml` at build time |
 | `data61/MP-SPDZ` | `ARG MP_SPDZ_COMMIT` in `Dockerfile` | `9d809599ea6ce627216a389ca7d984fbb75d0cb9` |
 | OpenSSL | `ARG OPENSSL_VERSION` / `OPENSSL_SHA256` | `3.5.5` |
 | AvalancheGo / network runner | `avalanche-download` stage | `1.14.2` / `1.8.3`, sha256 per architecture |
 | Rust toolchain | `ARG RUST_VERSION` | `1.97.1` |
 
-`DEFMI_COMMIT` and `ZKPI_COMMIT` must equal the `rev` of `defmi` and `zkpi` in
-`rust/Cargo.toml`; when those move, update the two build arguments in the same
-change.
+The image builders derive both revisions from the workspace manifest and verify
+the checked-out Git commit. A caller can set `DEFMI_COMMIT` or `ZKPI_COMMIT` to
+assert an expected revision. A mismatch stops the build before cloning.
 
 ## Hybrid TLS between the MPC parties
 

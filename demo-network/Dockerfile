@@ -5,17 +5,14 @@
 # Build context is the qomm repository root (compose.yaml uses `context: ..`).
 # Nothing is copied from sibling checkouts: the DeFMI Avalanche VM and its
 # network launcher are cloned at the revision rust/Cargo.toml pins, and the
-# MP-SPDZ patches come from the zkpi revision the same file pins.  Keep the
-# three *_COMMIT arguments in step with rust/Cargo.toml.
+# MP-SPDZ patches come from the zkpi revision the same file pins.  Each builder reads
+# its dependency revision from that manifest.
 
 ARG RUST_VERSION=1.97.1
 ARG MP_SPDZ_COMMIT=9d809599ea6ce627216a389ca7d984fbb75d0cb9
-# zkpi carries the MP-SPDZ patches, including the mandatory hybrid TLS one.
-# Must equal the zkpi `rev` in rust/Cargo.toml.
-ARG ZKPI_COMMIT=6218468eaee792d66399b46d9eadae8be9229922
-# defmi provides `qomm-avalanche-vm` and the `defmi_network` launcher.
-# Includes the same VM implementation as the SDK pin, plus its portable build dependency and lockfile.
-ARG DEFMI_COMMIT=7f8b031fdcd41da76301c72046b48971562b0372
+# Optional caller assertions. The workspace manifest supplies the revisions.
+ARG ZKPI_COMMIT
+ARG DEFMI_COMMIT
 # Empty means `nproc` of the build host.
 ARG BUILD_JOBS=
 # OpenSSL 3.5 is the first release with X25519MLKEM768 and ML-DSA. MP-SPDZ and
@@ -56,9 +53,12 @@ ENV LD_LIBRARY_PATH=/opt/pqc-openssl/lib64
 # finds the 3.5 libssl when the MPC node launches it with LD_LIBRARY_PATH set
 # to the checkout alone.  `.pqc-tls.sha256` is the receipt qomm-mpc's
 # engine_policy binds the engine to; the mpc-runtime stage re-checks it.
-RUN git clone https://github.com/zkFMI/zkpi.git /tmp/zkpi \
-    && git -C /tmp/zkpi checkout --detach "${ZKPI_COMMIT}" \
-    && test "$(git -C /tmp/zkpi rev-parse HEAD)" = "${ZKPI_COMMIT}" \
+RUN --mount=type=bind,source=rust/Cargo.toml,target=/tmp/qomm-Cargo.toml,readonly \
+    revision="$(python3 -c 'import tomllib; print(tomllib.load(open("/tmp/qomm-Cargo.toml", "rb"))["workspace"]["dependencies"]["zkpi"]["rev"])')" \
+    && test "${ZKPI_COMMIT:-$revision}" = "$revision" \
+    && git clone https://github.com/zkFMI/zkpi.git /tmp/zkpi \
+    && git -C /tmp/zkpi checkout --detach "$revision" \
+    && test "$(git -C /tmp/zkpi rev-parse HEAD)" = "$revision" \
     && git clone https://github.com/data61/MP-SPDZ.git /opt/MP-SPDZ \
     && git -C /opt/MP-SPDZ checkout --detach "${MP_SPDZ_COMMIT}" \
     && test "$(git -C /opt/MP-SPDZ rev-parse HEAD)" = "${MP_SPDZ_COMMIT}" \
@@ -138,11 +138,14 @@ FROM rust:${RUST_VERSION}-bookworm AS defmi-builder
 ARG DEFMI_COMMIT
 RUN apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=5 update \
     && apt-get install -y --no-install-recommends \
-       ca-certificates git build-essential clang cmake pkg-config protobuf-compiler libssl-dev \
+       ca-certificates git python3 build-essential clang cmake pkg-config protobuf-compiler libssl-dev \
     && rm -rf /var/lib/apt/lists/*
-RUN git clone https://github.com/zkFMI/defmi.git /source/defmi \
-    && git -C /source/defmi checkout --detach "${DEFMI_COMMIT}" \
-    && test "$(git -C /source/defmi rev-parse HEAD)" = "${DEFMI_COMMIT}" \
+RUN --mount=type=bind,source=rust/Cargo.toml,target=/tmp/qomm-Cargo.toml,readonly \
+    revision="$(python3 -c 'import tomllib; print(tomllib.load(open("/tmp/qomm-Cargo.toml", "rb"))["workspace"]["dependencies"]["defmi"]["rev"])')" \
+    && test "${DEFMI_COMMIT:-$revision}" = "$revision" \
+    && git clone https://github.com/zkFMI/defmi.git /source/defmi \
+    && git -C /source/defmi checkout --detach "$revision" \
+    && test "$(git -C /source/defmi rev-parse HEAD)" = "$revision" \
     && test -f /source/defmi/avalanche/defmivm/config/test-genesis.json
 WORKDIR /source/defmi/rust
 RUN --mount=type=cache,id=defmi-cargo-registry,target=/usr/local/cargo/registry \
