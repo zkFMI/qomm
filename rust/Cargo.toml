@@ -11,7 +11,7 @@ license = "MIT"
 zkfmi-crypto = { git = "https://github.com/zkFMI/zkfmi-crypto.git", rev = "9f95ffc0bb3206517ffadb70223f2ebbcad5e908" }
 deccp-core = { git = "https://github.com/zkFMI/deccp.git", rev = "3bbfa87c174468a6ad46ef7048ef4b8ba8301637" }
 dekyx-core = { git = "https://github.com/zkFMI/dekyx.git", rev = "0250b80e35269241c078aba893d0cea91f7bc446" }
-defmi-avalanche-vm = { git = "https://github.com/zkFMI/defmi.git", rev = "13a17b2ef9cc623ffcdb8e5c9850df79cb56d179" }
+defmi-avalanche-vm = { git = "https://github.com/zkFMI/defmi.git", rev = "ec292b9d1d409ddf7d4375cef1175b2b5866d1e8" }
 # Audited by Quarkslab (2019, commissioned by Tari Labs, 30 man-days) together
 # with subtle and bulletproofs. 4.1.3 is the first release carrying the fix for
 # RUSTSEC-2024-0344, a timing leak LLVM introduced into Scalar::sub, so the
@@ -37,20 +37,20 @@ rand = "0.8"
 regex = "1.13.1"
 openssl = { version = "=0.10.81", features = ["vendored"] }
 libc = "0.2"
-zkfmi-zk = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
-zkpi = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
-zkpi-proofs = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
-defmi = { git = "https://github.com/zkFMI/defmi.git", rev = "13a17b2ef9cc623ffcdb8e5c9850df79cb56d179" }
-qomm-dsl = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
+zkfmi-zk = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
+zkpi = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
+zkpi-proofs = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
+defmi = { git = "https://github.com/zkFMI/defmi.git", rev = "ec292b9d1d409ddf7d4375cef1175b2b5866d1e8" }
+qomm-dsl = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
 qomm-law = { path = "qomm-law" }
 qomm-proofs = { path = "qomm-proofs" }
 qomm-transport = { path = "qomm-transport" }
-qomm-sim = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
-zkfmi-measure = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
-qomm-mpc = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
-zkpi-committee = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
-zkpi-defmi-sdk = { git = "https://github.com/zkFMI/defmi.git", rev = "13a17b2ef9cc623ffcdb8e5c9850df79cb56d179" }
-qomm-audit = { git = "https://github.com/zkFMI/zkpi.git", rev = "6218468eaee792d66399b46d9eadae8be9229922" }
+qomm-sim = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
+zkfmi-measure = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
+qomm-mpc = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
+zkpi-committee = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
+zkpi-defmi-sdk = { git = "https://github.com/zkFMI/defmi.git", rev = "ec292b9d1d409ddf7d4375cef1175b2b5866d1e8" }
+qomm-audit = { git = "https://github.com/zkFMI/zkpi.git", rev = "32a6e5b82c0a9e683dc40ee81235d2739fc1b3ef" }
 
 # Unpublished integration overlay; see zkfmi-crypto/docs/INTEGRATION_SOURCES.json.
 [patch."https://github.com/zkFMI/qomm.git"]

@@ -26,9 +26,9 @@ use zkfmi_zk::sigma::{
 
 fn scalar(value: i128) -> Scalar {
     if value < 0 {
-        -Scalar::from(value.unsigned_abs() as u64)
+        -Scalar::from(value.unsigned_abs())
     } else {
-        Scalar::from(value as u64)
+        Scalar::from(value as u128)
     }
 }
 
@@ -178,8 +178,24 @@ impl RuleProver {
             if declaration.role.is_secret() {
                 // A secret has to prove it sits inside the band it declared.
                 secret_names.push(name.clone());
-                offsets.push((value - low) as u64);
-                offset_blindings.push(blinding);
+                let lower = value
+                    .checked_sub(low)
+                    .and_then(|v| u64::try_from(v).ok())
+                    .ok_or_else(|| {
+                        RuleError(format!(
+                            "'{name}' lower offset exceeds the 64-bit range proof"
+                        ))
+                    })?;
+                let upper = high
+                    .checked_sub(value)
+                    .and_then(|v| u64::try_from(v).ok())
+                    .ok_or_else(|| {
+                        RuleError(format!(
+                            "'{name}' upper offset exceeds the 64-bit range proof"
+                        ))
+                    })?;
+                offsets.extend([lower, upper]);
+                offset_blindings.extend([blinding, -blinding]);
             }
             declared.insert(name.clone(), commitment);
             wires.insert(
@@ -196,7 +212,7 @@ impl RuleProver {
         let declared_ranges = if secret_names.is_empty() {
             None
         } else {
-            let ranges = RangeCtx::new(STEP_BITS, secret_names.len().next_power_of_two());
+            let ranges = RangeCtx::new(STEP_BITS, offsets.len().next_power_of_two());
             let mut t = transcript(&[context, b":decl"].concat());
             let (proof, commitments) = ranges
                 .prove(&mut t, &offsets, &offset_blindings)
@@ -230,13 +246,16 @@ impl RuleProver {
         out
     }
 
-    fn difference(&self, left: &Wire, right: &Wire) -> Wire {
-        Wire {
-            value: left.value - right.value,
+    fn difference(&self, left: &Wire, right: &Wire) -> Result<Wire, RuleError> {
+        Ok(Wire {
+            value: left
+                .value
+                .checked_sub(right.value)
+                .ok_or_else(|| RuleError("rule difference exceeds i128".into()))?,
             blinding: left.blinding - right.blinding,
             commitment: left.commitment - right.commitment,
-            interval: left.interval.minus(right.interval),
-        }
+            interval: left.interval.checked_minus(right.interval)?,
+        })
     }
 
     fn prove_ge_zero<R: RngCore + CryptoRng>(
@@ -254,9 +273,12 @@ impl RuleProver {
             ));
         }
         let mut t = transcript(&tag);
+        let value = u64::try_from(wire.value).map_err(|_| {
+            RuleError("non-negative difference exceeds the 64-bit range proof".into())
+        })?;
         let (proof, commitments) = self
             .ranges
-            .prove(&mut t, &[wire.value as u64], &[wire.blinding])
+            .prove(&mut t, &[value], &[wire.blinding])
             .map_err(|e| RuleError(e.into()))?;
         steps.push(Step::Range {
             label: label.into(),
@@ -283,8 +305,8 @@ impl RuleProver {
         steps: &mut Vec<Step>,
         rng: &mut R,
     ) -> Result<(), RuleError> {
-        let gap_left = self.difference(left, result);
-        let gap_right = self.difference(right, result);
+        let gap_left = self.difference(left, result)?;
+        let gap_right = self.difference(right, result)?;
         let zero_blinding = Scalar::random(rng);
         let pin_tag = [tag, b":pin"].concat();
         let proof = prove_product(
@@ -298,9 +320,15 @@ impl RuleProver {
             &zero_blinding,
             rng,
         );
-        let zero_commitment = self
-            .key
-            .commit(&scalar(gap_left.value * gap_right.value), &zero_blinding);
+        let zero_commitment = self.key.commit(
+            &scalar(
+                gap_left
+                    .value
+                    .checked_mul(gap_right.value)
+                    .ok_or_else(|| RuleError("pin product exceeds i128".into()))?,
+            ),
+            &zero_blinding,
+        );
         steps.push(Step::Product {
             label: label.into(),
             a: Box::new(gap_left.commitment),
@@ -366,13 +394,13 @@ impl RuleProver {
         // The result is no worse than either input...
         let (a, b) = if take_min {
             (
-                self.difference(&left, &result),
-                self.difference(&right, &result),
+                self.difference(&left, &result)?,
+                self.difference(&right, &result)?,
             )
         } else {
             (
-                self.difference(&result, &left),
-                self.difference(&result, &right),
+                self.difference(&result, &left)?,
+                self.difference(&result, &right)?,
             )
         };
         self.prove_ge_zero(&a, label, [tag, b":a"].concat(), steps, rng)?;
@@ -408,28 +436,31 @@ impl RuleProver {
             Expr::Neg(inner) => {
                 let w = self.walk(inner, wires, label, context, steps, rng)?;
                 Ok(Wire {
-                    value: -w.value,
+                    value: w
+                        .value
+                        .checked_neg()
+                        .ok_or_else(|| RuleError("rule negation exceeds i128".into()))?,
                     blinding: -w.blinding,
                     commitment: -w.commitment,
-                    interval: w.interval.negated(),
+                    interval: w.interval.checked_negated()?,
                 })
             }
             Expr::Add(a, b) | Expr::Sub(a, b) => {
                 let left = self.walk(a, wires, label, context, steps, rng)?;
                 let right = self.walk(b, wires, label, context, steps, rng)?;
-                Ok(self.additive(&left, &right, matches!(node, Expr::Add(_, _))))
+                self.additive(&left, &right, matches!(node, Expr::Add(_, _)))
             }
             Expr::Mul(a, b) => {
                 let left = self.walk(a, wires, label, context, steps, rng)?;
                 let right = self.walk(b, wires, label, context, steps, rng)?;
-                Ok(self.multiply(
+                self.multiply(
                     &left,
                     &right,
                     label,
                     Self::tag(context, label, n, "mul"),
                     steps,
                     rng,
-                ))
+                )
             }
             Expr::Compare(a, op, b) => {
                 let left = self.walk(a, wires, label, context, steps, rng)?;
@@ -463,16 +494,19 @@ impl RuleProver {
     }
 
     /// Addition on commitments is free: no proof, and no round in the circuit.
-    fn additive(&self, left: &Wire, right: &Wire, adding: bool) -> Wire {
+    fn additive(&self, left: &Wire, right: &Wire, adding: bool) -> Result<Wire, RuleError> {
         if !adding {
             return self.difference(left, right);
         }
-        Wire {
-            value: left.value + right.value,
+        Ok(Wire {
+            value: left
+                .value
+                .checked_add(right.value)
+                .ok_or_else(|| RuleError("rule addition exceeds i128".into()))?,
             blinding: left.blinding + right.blinding,
             commitment: left.commitment + right.commitment,
-            interval: left.interval.plus(right.interval),
-        }
+            interval: left.interval.checked_plus(right.interval)?,
+        })
     }
 
     /// The one step that costs a proof.
@@ -484,9 +518,12 @@ impl RuleProver {
         tag: Vec<u8>,
         steps: &mut Vec<Step>,
         rng: &mut R,
-    ) -> Wire {
+    ) -> Result<Wire, RuleError> {
         let blinding = Scalar::random(rng);
-        let value = left.value * right.value;
+        let value = left
+            .value
+            .checked_mul(right.value)
+            .ok_or_else(|| RuleError("rule product exceeds i128".into()))?;
         let proof = prove_product(
             &self.key,
             &mut transcript(&tag),
@@ -507,12 +544,12 @@ impl RuleProver {
             proof: Box::new(proof),
             tag,
         });
-        Wire {
+        Ok(Wire {
             value,
             blinding,
             commitment,
-            interval: left.interval.times(right.interval),
-        }
+            interval: left.interval.checked_times(right.interval)?,
+        })
     }
 
     #[expect(
@@ -536,7 +573,7 @@ impl RuleProver {
             // a general opening of the difference would verify for any value
             // and bind nothing.
             Cmp::Eq | Cmp::Ne => {
-                let diff = self.difference(left, right);
+                let diff = self.difference(left, right)?;
                 let equal = diff.value == 0;
                 if equal != matches!(op, Cmp::Eq) {
                     return Err(RuleError(
@@ -584,13 +621,16 @@ impl RuleProver {
             // An ordering is "the difference is not negative", one range proof.
             _ => {
                 let diff = if matches!(op, Cmp::Gt | Cmp::Ge) {
-                    self.difference(left, right)
+                    self.difference(left, right)?
                 } else {
-                    self.difference(right, left)
+                    self.difference(right, left)?
                 };
                 let strict = matches!(op, Cmp::Gt | Cmp::Lt);
                 let shifted = Wire {
-                    value: diff.value - i128::from(strict),
+                    value: diff
+                        .value
+                        .checked_sub(i128::from(strict))
+                        .ok_or_else(|| RuleError("strict difference exceeds i128".into()))?,
                     blinding: diff.blinding,
                     commitment: if strict {
                         diff.commitment - self.key.g
@@ -653,7 +693,7 @@ impl RuleProver {
         for part in &parts[1..] {
             let other = self.walk(part, wires, label, context, steps, rng)?;
             let tag = Self::tag(context, label, steps.len(), "and");
-            wire = self.multiply(&wire, &other, label, tag, steps, rng);
+            wire = self.multiply(&wire, &other, label, tag, steps, rng)?;
             wire.interval = Interval { lo: 0, hi: 1 };
         }
         Ok(wire)
@@ -692,9 +732,7 @@ impl RuleProver {
                     rng,
                 )
             }
-            ("signed", [side, magnitude]) => {
-                Ok(self.signed(side, magnitude, label, tag, steps, rng))
-            }
+            ("signed", [side, magnitude]) => self.signed(side, magnitude, label, tag, steps, rng),
             _ => Err(RuleError(format!("the prover has no rule for {name}"))),
         }
     }
@@ -709,9 +747,12 @@ impl RuleProver {
         tag: Vec<u8>,
         steps: &mut Vec<Step>,
         rng: &mut R,
-    ) -> Wire {
+    ) -> Result<Wire, RuleError> {
         let blinding = Scalar::random(rng);
-        let product_value = side.value * magnitude.value;
+        let product_value = side
+            .value
+            .checked_mul(magnitude.value)
+            .ok_or_else(|| RuleError("signed product exceeds i128".into()))?;
         let proof = prove_product(
             &self.key,
             &mut transcript(&tag),
@@ -733,15 +774,21 @@ impl RuleProver {
             tag,
         });
         let two = Scalar::from(2u64);
-        Wire {
-            value: 2 * product_value - magnitude.value,
+        Ok(Wire {
+            value: if side.value == 1 {
+                magnitude.value
+            } else {
+                magnitude
+                    .value
+                    .checked_neg()
+                    .ok_or_else(|| RuleError("signed value exceeds i128".into()))?
+            },
             blinding: two * blinding - magnitude.blinding,
             commitment: product_commitment * two - magnitude.commitment,
-            interval: Interval {
-                lo: -magnitude.interval.hi,
-                hi: magnitude.interval.hi,
-            },
-        }
+            interval: magnitude
+                .interval
+                .union(magnitude.interval.checked_negated()?),
+        })
     }
 }
 
@@ -770,24 +817,42 @@ impl RuleVerifier {
         // The declared bands, aggregated. The commitments the proof covers must
         // be the offsets of the very commitments the audit publishes, or the
         // range proof is about numbers nobody else constrained.
+        let secret_names: Vec<_> = rule
+            .declarations
+            .iter()
+            .filter(|(_, declaration)| declaration.role.is_secret())
+            .map(|(name, _)| name.clone())
+            .collect();
+        if audit.declared.len() != rule.declarations.len()
+            || audit.declared.keys().ne(rule.declarations.keys())
+        {
+            return Err("the declared commitments do not match the rule".into());
+        }
+        if audit.declared_ranges.is_some() != !secret_names.is_empty() {
+            return Err("the declared range proof does not cover all secrets".into());
+        }
         if let Some((proof, commitments, names)) = &audit.declared_ranges {
-            let mut expected = Vec::with_capacity(names.len());
+            if names != &secret_names {
+                return Err("the declared range proof does not cover all secrets".into());
+            }
+            let mut expected = Vec::with_capacity(2 * names.len());
             for name in names {
-                let declaration = rule
-                    .declarations
-                    .get(name)
-                    .ok_or_else(|| format!("{name}: no such declaration"))?;
+                let declaration = &rule.declarations[name];
                 let commitment = audit
                     .declared
                     .get(name)
                     .ok_or_else(|| format!("{name}: no commitment"))?;
                 expected
                     .push((commitment - self.key.g * scalar(declaration.interval.lo)).compress());
+                expected
+                    .push((self.key.g * scalar(declaration.interval.hi) - commitment).compress());
             }
-            if commitments.len() < expected.len() || commitments[..expected.len()] != expected[..] {
+            if commitments.len() != expected.len().next_power_of_two()
+                || commitments[..expected.len()] != expected[..]
+            {
                 return Err("a declared range proof is about the wrong commitment".into());
             }
-            let ranges = RangeCtx::new(STEP_BITS, names.len().next_power_of_two());
+            let ranges = RangeCtx::new(STEP_BITS, expected.len().next_power_of_two());
             let mut t = transcript(&[context, b":decl"].concat());
             if !ranges.verify(&mut t, proof, commitments) {
                 return Err("a secret is outside its declared band".into());

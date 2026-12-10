@@ -58,9 +58,9 @@ fn the_audit_is_sized_by_the_rule_and_not_by_hand() {
     let size = audit.size();
     // Four secret-times-secret products in the source, four product steps here.
     assert_eq!(size["product"], 4);
-    // Five secrets share one aggregated declared-range proof.
+    // Five secrets have two bounds each in one aggregated proof.
     assert_eq!(
-        size["declared_range"], 8,
+        size["declared_range"], 16,
         "aggregation pads to a power of two"
     );
 }
@@ -112,6 +112,62 @@ fn a_declared_commitment_swapped_for_another_is_caught() {
     let spread = audit.declared["spread"];
     audit.declared.insert("slope".into(), spread);
     assert!(RuleVerifier::new().verify(&rule, &audit, b"ctx").is_err());
+}
+
+#[test]
+fn every_secret_has_both_bound_commitments() {
+    let rule = compile_rule(RULE, "policy").unwrap();
+    let prover = RuleProver::new();
+    let verifier = RuleVerifier::new();
+    let audit = prover.prove(&rule, &honest(), b"ctx", &mut OsRng).unwrap();
+    assert_eq!(verifier.verify(&rule, &audit, b"ctx"), Ok(()));
+
+    let mut omitted = prover.prove(&rule, &honest(), b"ctx", &mut OsRng).unwrap();
+    omitted.declared_ranges.as_mut().unwrap().2.pop();
+    assert!(verifier.verify(&rule, &omitted, b"ctx").is_err());
+
+    let mut wrong_upper = prover.prove(&rule, &honest(), b"ctx", &mut OsRng).unwrap();
+    wrong_upper.declared_ranges.as_mut().unwrap().1[1] =
+        wrong_upper.declared_ranges.as_ref().unwrap().1[0];
+    assert!(verifier.verify(&rule, &wrong_upper, b"ctx").is_err());
+}
+
+#[test]
+fn an_offset_wider_than_the_range_proof_is_rejected() {
+    let rule = compile_rule("param wide[0,18446744073709551616]\nout = wide\n", "wide").unwrap();
+    let err = RuleProver::new()
+        .prove(&rule, &bindings(&[("wide", 0)]), b"ctx", &mut OsRng)
+        .unwrap_err();
+    assert!(err.0.contains("upper offset exceeds"), "{}", err.0);
+}
+
+#[test]
+fn signed_preserves_large_and_negative_magnitudes() {
+    let rule = compile_rule(
+        "param side[0,1]\ninput magnitude[-18446744073709551617,18446744073709551617]\nout = signed(side, magnitude)\n",
+        "signed",
+    ).unwrap();
+    let prover = RuleProver::new();
+    let verifier = RuleVerifier::new();
+    for (side, magnitude, expected) in [
+        (
+            1,
+            18_446_744_073_709_551_617i128,
+            18_446_744_073_709_551_617i128,
+        ),
+        (0, -101i128, 101i128),
+    ] {
+        let audit = prover
+            .prove(
+                &rule,
+                &bindings(&[("side", side), ("magnitude", magnitude)]),
+                b"ctx",
+                &mut OsRng,
+            )
+            .unwrap();
+        assert_eq!(audit.output_values["out"], expected);
+        assert_eq!(verifier.verify(&rule, &audit, b"ctx"), Ok(()));
+    }
 }
 
 #[test]
