@@ -6,6 +6,7 @@ license.workspace = true
 description = "QOMM venue policy, rule, state and liquidity audits."
 
 [dependencies]
+zkfmi-crypto.workspace = true
 zkpi-proofs.workspace = true
 zkfmi-zk.workspace = true
 qomm-dsl.workspace = true

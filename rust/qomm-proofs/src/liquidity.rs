@@ -293,3 +293,28 @@ pub fn verify_liquidity(
         &suffixed(&context, b":excess", None),
     )
 }
+
+/// Policy-enforcing liquidity verification guard: under `PqcMode::On`,
+/// classical Pedersen/threshold `LiquidityProof` is refused fail-closed;
+/// callers must verify a `crate::pqc::PqcLiquidityAuditProof`.
+pub fn verify_liquidity_for_policy(
+    policy: Option<&zkfmi_crypto::mode::DeploymentCryptoPolicy>,
+    key: &Pedersen,
+    proof: &LiquidityProof,
+    expected_eligibility_commitments: &[RistrettoPoint],
+    quote_statement_digest: &[u8; 32],
+) -> Result<(), String> {
+    if let Some(active) = policy {
+        active
+            .require_proof_security(zkfmi_crypto::mode::ProofSecurity::Classical)
+            .map_err(|_| {
+                "PqcMode::On refuses classical Pedersen liquidity proofs; use PqcLiquidityAuditProof"
+                    .to_owned()
+            })?;
+    }
+    if verify_liquidity(key, proof, expected_eligibility_commitments, quote_statement_digest) {
+        Ok(())
+    } else {
+        Err("invalid liquidity proof".to_owned())
+    }
+}
