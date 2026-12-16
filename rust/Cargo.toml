@@ -32,7 +32,7 @@ libc = "0.2"
 zkfmi-zk = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
 zkpi = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
 zkpi-proofs = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
-defmi = { git = "https://github.com/zkFMI/defmi.git", rev = "7955e49dc27c022db2786680efca125329d8e2bf" }
+defmi = { git = "https://github.com/zkFMI/defmi.git", rev = "347d0eb75cf0dfb14a0eecc062464261805cff6e" }
 qomm-dsl = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
 qomm-proofs = { path = "qomm-proofs" }
 qomm-transport = { path = "qomm-transport" }
@@ -40,5 +40,5 @@ qomm-sim = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3
 zkfmi-measure = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
 qomm-mpc = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
 zkpi-committee = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
-zkpi-defmi-sdk = { git = "https://github.com/zkFMI/defmi.git", rev = "7955e49dc27c022db2786680efca125329d8e2bf" }
+zkpi-defmi-sdk = { git = "https://github.com/zkFMI/defmi.git", rev = "347d0eb75cf0dfb14a0eecc062464261805cff6e" }
 qomm-audit = { git = "https://github.com/zkFMI/zkpi.git", rev = "12d95d0af285701d3154c23bdd55a291488e259e" }
