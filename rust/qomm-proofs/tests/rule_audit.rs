@@ -283,3 +283,39 @@ fn equality_and_inequality_are_bound_by_their_steps() {
     }
     assert!(verifier.verify(&differs, &moved, b"ctx").is_err());
 }
+
+#[test]
+fn verifier_derives_every_step_and_output_from_rule_ast_and_reports_coverage() {
+    let rule = compile_rule(GATED, "gated").unwrap();
+    let (prover, verifier) = (RuleProver::new(), RuleVerifier::new());
+    let values = bindings(&[("cap", 400), ("base", 10), ("qty", 100)]);
+    let audit = prover.prove(&rule, &values, b"ctx", &mut OsRng).unwrap();
+
+    let coverage = verifier
+        .verify_with_coverage(&rule, &audit, b"ctx")
+        .unwrap();
+    assert_eq!(coverage.rule_name, "gated");
+    assert_eq!(coverage.verified_outputs, vec!["fits", "price"]);
+    assert_eq!(coverage.verified_secret_ranges, vec!["base", "cap"]);
+    assert_eq!(coverage.verified_step_count, audit.steps.len());
+
+    // Dropping all steps must fail (previously accepted by step-only loop!)
+    let mut dropped = prover.prove(&rule, &values, b"ctx", &mut OsRng).unwrap();
+    dropped.steps.clear();
+    assert!(verifier.verify(&rule, &dropped, b"ctx").is_err());
+
+    // Tampering a published output commitment must fail even when all steps are valid
+    let mut forged_out = prover.prove(&rule, &values, b"ctx", &mut OsRng).unwrap();
+    *forged_out.outputs.get_mut("price").unwrap() += prover.key.g;
+    assert!(verifier.verify(&rule, &forged_out, b"ctx").is_err());
+
+    // Swapping an audit proved for a different rule must fail
+    let other_rule = compile_rule(EQUALITY, "eq").unwrap();
+    assert!(verifier.verify(&other_rule, &audit, b"ctx").is_err());
+
+    // Adding an extraneous valid step must fail
+    let mut extra = prover.prove(&rule, &values, b"ctx", &mut OsRng).unwrap();
+    let dup_step = prover.prove(&rule, &values, b"ctx", &mut OsRng).unwrap();
+    extra.steps.push(dup_step.steps.into_iter().next().unwrap());
+    assert!(verifier.verify(&rule, &extra, b"ctx").is_err());
+}
