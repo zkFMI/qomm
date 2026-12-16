@@ -1,4 +1,3 @@
-
 use super::*;
 use tempfile::tempdir;
 use zkpi_committee::mandate::{encode_taker_mandate, TakerExecutionMandate};
