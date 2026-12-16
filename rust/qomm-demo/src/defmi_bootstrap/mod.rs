@@ -225,6 +225,8 @@ mod settle;
 mod tests;
 
 pub(crate) use bootstrap::docker_rpc_client;
-#[allow(unused_imports)]
-use bootstrap::*;
+use bootstrap::{
+    approve, deterministic_scalar, development_committee, digest, hash_parts, not_found,
+    shifted_commitment, verify_existing_pool,
+};
 pub use bootstrap::{bootstrap, service_binding_id};

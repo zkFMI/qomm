@@ -144,19 +144,35 @@ mod engine;
 mod helpers;
 mod maker_state;
 mod node;
+mod quote_execute;
 mod quote_impl;
+mod quote_prepare;
+mod quote_prove;
+mod quote_settle;
 #[cfg(test)]
 mod tests;
 mod wire;
 
-#[allow(unused_imports)]
-use engine::*;
+use engine::RoundInputGeneration;
 pub use engine::{DistributedMpcEngine, TakerPretradeSignerConfig};
-#[allow(unused_imports)]
-use helpers::*;
+#[cfg(test)]
+use helpers::execution_persistence_path;
+use helpers::{
+    atomic_private_write, decode_admission_receipt, decode_hex32, ensure_round_directory_link,
+    ensure_round_programs, execution_directory, execution_input_digest, execution_receipt_path,
+    json_u64, load_quote_parties, low_72_hex, opened_fill, opened_key, participant_handle_scalar,
+    recall_frost_public, record_frost_public, signed_scalar, unpack_key,
+};
 pub use helpers::{remainder_note_id_of_execution, serve_mpc_node};
 pub use node::MpcNodeConfig;
-#[allow(unused_imports)]
-use node::*;
-#[allow(unused_imports)]
-use wire::*;
+use node::PreparedNode;
+#[cfg(test)]
+use node::{pin_recipient_opening_directory, read_certified_admission};
+use wire::{
+    allocation_hash, allocation_note, deal_additive_shares, participant_derived_u64, standing_rail,
+    AdmissionAttestationWire, AdmitRequest, CachedMakerAuthority, CachedMakerPool, Endpoint,
+    ExecuteAdmission, ExecuteReceipt, ExecuteRequest, HttpProofPartyClient, MakerPretradeSigner,
+    MakerStateBindingView, MakerStateCommitRequest, MakerStateCommitResponse,
+    MakerStateRebindRequest, MakerStateSeedRequest, MakerStateView, NodeRoundReceiptView,
+    PreparedAdmission, PretradeSigner, QueuedRfqEnvelope, MAKER_STATE_SHARING,
+};

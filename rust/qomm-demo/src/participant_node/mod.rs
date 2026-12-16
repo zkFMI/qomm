@@ -267,5 +267,8 @@ mod signing;
 mod tests;
 
 pub use http::serve_participant_node;
-#[allow(unused_imports)]
-use http::*;
+use http::{
+    atomic_private_write, bounded_hex, canonical_claim_amount, claim_materialization_json,
+    deterministic_scalar, fixed_hex, hash_parts, participant_handle_scalar, scalar_to_u64,
+    unix_seconds,
+};

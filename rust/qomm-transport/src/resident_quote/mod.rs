@@ -653,6 +653,9 @@ mod server;
 #[cfg(test)]
 mod tests;
 
-#[allow(unused_imports)]
-use server::*;
+use server::{
+    bool_field, f64_field, free_port_block, i128_field, optional_i128_array, parse_data_sent,
+    parse_seconds, remove_matching, required_string, start_proxy, string, tail, u32_field,
+    usize_field, verify, wait_all,
+};
 pub use server::{load_approvals, serve, write_approvals};

@@ -422,12 +422,15 @@ mod authority;
 mod io;
 mod runtime;
 
-#[allow(unused_imports)]
-use authority::*;
 pub use authority::{initialize_authority, initialize_node, sign_node_requests};
+use authority::{verify_request, verify_response_file, verify_response_signature};
 pub use io::read_deployment_spec;
-#[allow(unused_imports)]
-use io::*;
+use io::{
+    certificate, copy_file, create_directory, current_certificate, decode_kyb, digest, digest_file,
+    digest_runtime_file, encode_presentation, encode_registry, fixed_hex, prepare_new_directory,
+    private_key, random_secret, read_bounded, read_json, read_private_bounded, read_private_secret,
+    request, write_file, write_json, write_or_verify_file,
+};
 pub use runtime::{
     apply_node_response, initialize_node_mpc_state, prepare_node_mpc_runtime, sync_directory,
     write_example_spec,
