@@ -259,57 +259,107 @@ impl DefmiMarketEpoch {
         self.rpc.state_root()
     }
 
-    pub fn shared_rpc(&self) -> std::sync::Arc<AvalancheRpcClient> { self.rpc.clone() }
+    pub fn shared_rpc(&self) -> std::sync::Arc<AvalancheRpcClient> {
+        self.rpc.clone()
+    }
 
     pub fn optimistic_client(&self) -> zkpi_defmi_sdk::optimistic::OptimisticClient<'_> {
-        zkpi_defmi_sdk::optimistic::OptimisticClient { rpc: self.rpc.as_ref() }
+        zkpi_defmi_sdk::optimistic::OptimisticClient {
+            rpc: self.rpc.as_ref(),
+        }
     }
 
     pub fn admit_optimistic_quote(
-        &self, policy_id: [u8;32], request: &zkpi_committee::product_proof_coordinator::CompleteQuoteRequest,
+        &self,
+        policy_id: [u8; 32],
+        request: &zkpi_committee::product_proof_coordinator::CompleteQuoteRequest,
         now: u64,
     ) -> Result<zkpi_committee::optimistic::NodeExecutionAdmission, String> {
-        use zkpi_committee::optimistic::{command_digest, quote_input_root, ExecutionContext, NodeExecutionAdmission, RegisteredExecution};
+        use zkpi_committee::optimistic::{
+            command_digest, quote_input_root, ExecutionContext, NodeExecutionAdmission,
+            RegisteredExecution,
+        };
         let client = self.optimistic_client();
         let policy = client.policy(policy_id)?;
         if policy.network != self.defmi_id || policy.application != self.venue_id {
             return Err("optimistic policy belongs to another DeFMI domain or venue".into());
         }
-        let context = zkpi_committee::order::complete_quote_context(request.job_id, request.request_context);
-        let gate_bits = request.eligibility_bits.checked_sub(2).ok_or("invalid eligibility width")?;
+        let context =
+            zkpi_committee::order::complete_quote_context(request.job_id, request.request_context);
+        let gate_bits = request
+            .eligibility_bits
+            .checked_sub(2)
+            .ok_or("invalid eligibility width")?;
         let input_root = quote_input_root(&request.public, context, gate_bits, request.span_bits)?;
-        let state = self.rpc.call("defmivm.optimisticExecution", json!({
-            "network": hex::encode(self.defmi_id),
-            "application": hex::encode(self.venue_id),
-            "job": hex::encode(request.job_id),
-        }))?;
-        let before: [u8;32] = hex::decode(state["stateRoot"].as_str().ok_or("missing accepted state root")?)
-            .map_err(|_| "invalid accepted state root")?.try_into().map_err(|_| "invalid accepted state root width")?;
+        let state = self.rpc.call(
+            "defmivm.optimisticExecution",
+            json!({
+                "network": hex::encode(self.defmi_id),
+                "application": hex::encode(self.venue_id),
+                "job": hex::encode(request.job_id),
+            }),
+        )?;
+        let before: [u8; 32] = hex::decode(
+            state["stateRoot"]
+                .as_str()
+                .ok_or("missing accepted state root")?,
+        )
+        .map_err(|_| "invalid accepted state root")?
+        .try_into()
+        .map_err(|_| "invalid accepted state root width")?;
         let stored: Option<RegisteredExecution> = serde_json::from_value(
-            state.get("execution").ok_or("missing execution lookup result")?.clone(),
-        ).map_err(|e|e.to_string())?;
+            state
+                .get("execution")
+                .ok_or("missing execution lookup result")?
+                .clone(),
+        )
+        .map_err(|e| e.to_string())?;
         let (execution, accepted_state, accepted_height) = if let Some(saved) = stored {
-            if saved.policy != policy_id || saved.context.network != self.defmi_id
-                || saved.context.application != self.venue_id || saved.context.verifier != policy.verifier
-                || saved.context.job != request.job_id || saved.context.input_root != input_root
+            if saved.policy != policy_id
+                || saved.context.network != self.defmi_id
+                || saved.context.application != self.venue_id
+                || saved.context.verifier != policy.verifier
+                || saved.context.job != request.job_id
+                || saved.context.input_root != input_root
             {
                 return Err("registered optimistic job differs from the recovered quote".into());
             }
-            let height = state["acceptedHeight"].as_u64().ok_or("missing accepted execution height")?;
+            let height = state["acceptedHeight"]
+                .as_u64()
+                .ok_or("missing accepted execution height")?;
             (saved, before, height)
         } else {
             let execution = RegisteredExecution {
                 policy: policy_id,
-                context: ExecutionContext { network:self.defmi_id, application:self.venue_id, verifier:policy.verifier,
-                    job:request.job_id, before_state:before, input_root },
-                valid_until:now.checked_add(3_590).ok_or("optimistic admission deadline overflow")?,
+                context: ExecutionContext {
+                    network: self.defmi_id,
+                    application: self.venue_id,
+                    verifier: policy.verifier,
+                    job: request.job_id,
+                    before_state: before,
+                    input_root,
+                },
+                valid_until: now
+                    .checked_add(3_590)
+                    .ok_or("optimistic admission deadline overflow")?,
             };
-            let approval = approve(&self.authorizer, &self.governance_keys, command_digest("register", &execution)?, before)?;
+            let approval = approve(
+                &self.authorizer,
+                &self.governance_keys,
+                command_digest("register", &execution)?,
+                before,
+            )?;
             let accepted = client.register(&execution, &approval)?;
             (execution, accepted.after_root, accepted.height)
         };
-        NodeExecutionAdmission { policy, execution, accepted_state, accepted_height, signature:Vec::new() }
-            .sign(&development_receipt_signing_key())
+        NodeExecutionAdmission {
+            policy,
+            execution,
+            accepted_state,
+            accepted_height,
+            signature: Vec::new(),
+        }
+        .sign(&development_receipt_signing_key())
     }
 
     /// Read the consensus-owned admission cursor immediately before a fresh
@@ -349,9 +399,11 @@ impl DefmiMarketEpoch {
     }
 
     pub fn note_output(&self, note_id: [u8; 32]) -> Result<NoteOutput, String> {
-        Ok(AvalancheNoteBridge::new(&self.authorizer, self.rpc.as_ref())
-            .note(note_id)?
-            .output)
+        Ok(
+            AvalancheNoteBridge::new(&self.authorizer, self.rpc.as_ref())
+                .note(note_id)?
+                .output,
+        )
     }
 
     pub fn maker_facility_id(

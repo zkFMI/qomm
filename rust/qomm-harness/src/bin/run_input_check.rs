@@ -1,7 +1,6 @@
 use curve25519_dalek::ristretto::RistrettoPoint;
 use curve25519_dalek::scalar::Scalar;
 use qomm_harness::{parse_value, timing_summary, write_pretty_json, HarnessResult};
-use zkfmi_zk::pedersen::Pedersen;
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde_json::{json, Value};
@@ -9,6 +8,7 @@ use sha2::{Digest, Sha512};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Instant;
+use zkfmi_zk::pedersen::Pedersen;
 
 const CHALLENGE_BITS: usize = 40;
 const STATISTICAL_BITS: usize = 40;

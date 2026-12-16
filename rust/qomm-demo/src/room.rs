@@ -471,11 +471,7 @@ impl Room {
         // Browser identities must not repeat after a seeded room restarts or
         // consume the RNG used to generate the demo's trading inputs.
         let mut rng = rand::rngs::OsRng;
-        format!(
-            "{:016x}{:08x}",
-            rng.gen::<u64>(),
-            rng.gen::<u32>()
-        )
+        format!("{:016x}{:08x}", rng.gen::<u64>(), rng.gen::<u32>())
     }
 
     pub fn claim(&mut self, session: &str, seat_id: &str, label: &str) -> (bool, String) {
@@ -2019,8 +2015,14 @@ impl Room {
         // releases only the original holder, never a replacement participant.
         if self.taker_reservation.is_none() {
             if let Some(session) = self.active_taker_session.take() {
-                self.completed_takers.insert(session.clone(), self.taker_view(self.last.as_ref()));
-                if self.seats.get(TAKER).and_then(|seat| seat.holder.as_deref()) == Some(session.as_str()) {
+                self.completed_takers
+                    .insert(session.clone(), self.taker_view(self.last.as_ref()));
+                if self
+                    .seats
+                    .get(TAKER)
+                    .and_then(|seat| seat.holder.as_deref())
+                    == Some(session.as_str())
+                {
                     self.release(&session);
                 }
             }

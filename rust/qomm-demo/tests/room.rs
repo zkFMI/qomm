@@ -22,7 +22,8 @@ fn completed_order_releases_only_taker_and_keeps_private_frozen_receipt() {
     let config = DemoConfig::default();
     assert!(room.claim("first", "taker", "First").0);
     assert!(room.claim("maker", "maker:0", "Maker").0);
-    room.set_request(&json!({"asset":0,"qty":1,"direction":0,"is_real":1,"limit_price":16000})).unwrap();
+    room.set_request(&json!({"asset":0,"qty":1,"direction":0,"is_real":1,"limit_price":16000}))
+        .unwrap();
     room.begin_round().unwrap();
     room.finish_round().unwrap();
     assert!(room.seat_of("first").is_some());

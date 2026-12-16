@@ -287,14 +287,27 @@ pub fn serve_static_frontend(
                         let target = fields.next().unwrap_or_default();
                         let path = target.split_once('?').map_or(target, |value| value.0);
                         if method == "GET" && path == "/execution-history" {
-                            let mut gateway = TcpStream::connect((gateway_host.as_str(), gateway_port)).map_err(|error| error.to_string())?;
-                            gateway.set_read_timeout(Some(Duration::from_secs(15))).map_err(|error| error.to_string())?;
-                            gateway.write_all(&request).map_err(|error| error.to_string())?;
+                            let mut gateway =
+                                TcpStream::connect((gateway_host.as_str(), gateway_port))
+                                    .map_err(|error| error.to_string())?;
+                            gateway
+                                .set_read_timeout(Some(Duration::from_secs(15)))
+                                .map_err(|error| error.to_string())?;
+                            gateway
+                                .write_all(&request)
+                                .map_err(|error| error.to_string())?;
                             let _ = gateway.shutdown(Shutdown::Write);
                             let mut response = Vec::new();
-                            gateway.take((MAX_FRAME + 1) as u64).read_to_end(&mut response).map_err(|error| error.to_string())?;
-                            if response.len() > MAX_FRAME { return Err("execution history exceeded its response bound".into()); }
-                            return stream.write_all(&response).map_err(|error| error.to_string());
+                            gateway
+                                .take((MAX_FRAME + 1) as u64)
+                                .read_to_end(&mut response)
+                                .map_err(|error| error.to_string())?;
+                            if response.len() > MAX_FRAME {
+                                return Err("execution history exceeded its response bound".into());
+                            }
+                            return stream
+                                .write_all(&response)
+                                .map_err(|error| error.to_string());
                         }
                         if method == "GET" && path == "/ws" {
                             return proxy_websocket_connection(
@@ -356,7 +369,10 @@ impl DemoServer {
         Self {
             taker_sessions: Arc::new(Mutex::new(std::collections::BTreeSet::new())),
             submitting: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            challenge: room.engine.as_ref().and_then(|engine|engine.challenge_handler()),
+            challenge: room
+                .engine
+                .as_ref()
+                .and_then(|engine| engine.challenge_handler()),
             progress: room.progress.clone(),
             room: Arc::new(Mutex::new(room)),
             config: Arc::new(Mutex::new(config)),
@@ -444,8 +460,15 @@ impl DemoServer {
             let mut previous_revision = 0;
             loop {
                 thread::sleep(Duration::from_millis(300));
-                if let Ok(current)=room.try_lock() {
-                    taker_sessions.lock().expect("taker sessions lock").retain(|session|current.seat_of(session).is_some_and(|seat|seat.kind==TAKER));
+                if let Ok(current) = room.try_lock() {
+                    taker_sessions
+                        .lock()
+                        .expect("taker sessions lock")
+                        .retain(|session| {
+                            current
+                                .seat_of(session)
+                                .is_some_and(|seat| seat.kind == TAKER)
+                        });
                 }
                 let snapshot = progress.snapshot();
                 let revision = snapshot["revision"].as_u64().unwrap_or(0);
@@ -453,16 +476,31 @@ impl DemoServer {
                     continue;
                 }
                 previous_revision = revision;
-                let Ok(payload) = serde_json::to_vec(&snapshot) else { continue; };
+                let Ok(payload) = serde_json::to_vec(&snapshot) else {
+                    continue;
+                };
                 let frame = server_frame(TEXT, &payload);
-                let writers = connections.lock().expect("demo connections lock").iter().map(|(session,writer)|(session.clone(),writer.clone())).collect::<Vec<_>>();
+                let writers = connections
+                    .lock()
+                    .expect("demo connections lock")
+                    .iter()
+                    .map(|(session, writer)| (session.clone(), writer.clone()))
+                    .collect::<Vec<_>>();
                 for (session, writer) in writers {
                     if let Ok(mut writer) = writer.try_lock() {
-                        if taker_sessions.lock().expect("taker sessions lock").contains(&session) {
+                        if taker_sessions
+                            .lock()
+                            .expect("taker sessions lock")
+                            .contains(&session)
+                        {
                             let mut private = snapshot.clone();
                             private["provisional"] = json!(progress.private_provisional());
-                            if let Ok(payload) = serde_json::to_vec(&private) { let _ = writer.write_all(&server_frame(TEXT,&payload)); }
-                        } else { let _ = writer.write_all(&frame); }
+                            if let Ok(payload) = serde_json::to_vec(&private) {
+                                let _ = writer.write_all(&server_frame(TEXT, &payload));
+                            }
+                        } else {
+                            let _ = writer.write_all(&frame);
+                        }
                     }
                 }
             }
@@ -500,11 +538,22 @@ impl DemoServer {
         }
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         if path == "/execution-history" {
-            let history = parse_query(query).get("run").and_then(|run| run.parse::<u64>().ok())
+            let history = parse_query(query)
+                .get("run")
+                .and_then(|run| run.parse::<u64>().ok())
                 .and_then(|run| self.progress.history(run));
-            let status = if history.is_some() { "200 OK" } else { "404 Not Found" };
-            let payload = serde_json::to_vec(&history.unwrap_or_else(|| json!({"error":"execution not found"}))).map_err(|error| error.to_string())?;
-            stream.write_all(&http_reply(status, &payload, "application/json")).map_err(|error| error.to_string())?;
+            let status = if history.is_some() {
+                "200 OK"
+            } else {
+                "404 Not Found"
+            };
+            let payload = serde_json::to_vec(
+                &history.unwrap_or_else(|| json!({"error":"execution not found"})),
+            )
+            .map_err(|error| error.to_string())?;
+            stream
+                .write_all(&http_reply(status, &payload, "application/json"))
+                .map_err(|error| error.to_string())?;
             return Ok(());
         }
         if path != "/ws" {
@@ -535,7 +584,10 @@ impl DemoServer {
             let mut room = self.room.lock().expect("demo room lock");
             let session = query
                 .get("session")
-                .filter(|value| room.sessions.contains_key(value.as_str()) || room.completed_takers.contains_key(value.as_str()))
+                .filter(|value| {
+                    room.sessions.contains_key(value.as_str())
+                        || room.completed_takers.contains_key(value.as_str())
+                })
                 .cloned()
                 .unwrap_or_else(|| room.new_session());
             if let Some(seat) = query.get("seat") {
@@ -545,7 +597,15 @@ impl DemoServer {
                     query.get("label").map(String::as_str).unwrap_or(""),
                 );
             }
-            if room.seat_of(&session).is_some_and(|seat|seat.kind==TAKER) {self.taker_sessions.lock().expect("taker sessions lock").insert(session.clone());}
+            if room
+                .seat_of(&session)
+                .is_some_and(|seat| seat.kind == TAKER)
+            {
+                self.taker_sessions
+                    .lock()
+                    .expect("taker sessions lock")
+                    .insert(session.clone());
+            }
             session
         };
         let writer = Arc::new(Mutex::new(
@@ -605,24 +665,51 @@ impl DemoServer {
     fn message(&self, session: &str, writer: &Arc<Mutex<TcpStream>>, message: &Value) {
         let kind = message.get("type").and_then(Value::as_str).unwrap_or("");
         if kind == "challenge" {
-            let result = (|| -> Result<Value,String> {
+            let result = (|| -> Result<Value, String> {
                 let id = message["claim_id"].as_str().ok_or("claim ID required")?;
                 let progress = self.progress.snapshot();
-                if progress["optimistic"]["claim_id"] != id || progress["active"] != true { return Err("only the active claim can be challenged here".into()); }
-                let digest = hex::decode(id).map_err(|e|e.to_string())?.try_into().map_err(|_| "invalid claim ID")?;
-                self.challenge.as_ref().ok_or("public-development challenger is not configured")?(digest)
+                if progress["optimistic"]["claim_id"] != id || progress["active"] != true {
+                    return Err("only the active claim can be challenged here".into());
+                }
+                let digest = hex::decode(id)
+                    .map_err(|e| e.to_string())?
+                    .try_into()
+                    .map_err(|_| "invalid claim ID")?;
+                self.challenge
+                    .as_ref()
+                    .ok_or("public-development challenger is not configured")?(
+                    digest
+                )
             })();
-            let payload = match result { Ok(receipt) => json!({"type":"challenge_receipt","receipt":receipt}), Err(reason) => json!({"type":"action_error","reason":reason}) };
-            let _ = writer.lock().expect("demo writer lock").write_all(&server_frame(TEXT, &serde_json::to_vec(&payload).unwrap_or_default()));
+            let payload = match result {
+                Ok(receipt) => json!({"type":"challenge_receipt","receipt":receipt}),
+                Err(reason) => json!({"type":"action_error","reason":reason}),
+            };
+            let _ = writer
+                .lock()
+                .expect("demo writer lock")
+                .write_all(&server_frame(
+                    TEXT,
+                    &serde_json::to_vec(&payload).unwrap_or_default(),
+                ));
             return;
         }
         // A busy mode click must not queue behind MPC and change the next RFQ.
-        if kind == "config" && message["values"].get("assurance_mode").is_some() && self.progress.snapshot()["active"] == true {
+        if kind == "config"
+            && message["values"].get("assurance_mode").is_some()
+            && self.progress.snapshot()["active"] == true
+        {
             let _ = writer.lock().expect("demo writer lock").write_all(&server_frame(TEXT, br#"{"type":"action_error","reason":"wait for the active settlement before changing assurance"}"#));
             return;
         }
         if self.submitting.load(std::sync::atomic::Ordering::Acquire) {
-            let _ = writer.lock().expect("demo writer lock").write_all(&server_frame(TEXT, br#"{"type":"action_error","reason":"a round is in progress"}"#));
+            let _ = writer
+                .lock()
+                .expect("demo writer lock")
+                .write_all(&server_frame(
+                    TEXT,
+                    br#"{"type":"action_error","reason":"a round is in progress"}"#,
+                ));
             return;
         }
         let mut room = self.room.lock().expect("demo room lock");
@@ -711,7 +798,14 @@ impl DemoServer {
                 let values = message.get("values").unwrap_or(&Value::Null);
                 let mut config = self.config.lock().expect("demo config lock");
                 if let Some(mode) = values.get("assurance_mode").and_then(Value::as_str) {
-                    if let Err(error) = room.engine.as_mut().ok_or_else(|| "native engine required".to_string()).and_then(|engine|engine.set_assurance(mode)) { action_error = Some(error); }
+                    if let Err(error) = room
+                        .engine
+                        .as_mut()
+                        .ok_or_else(|| "native engine required".to_string())
+                        .and_then(|engine| engine.set_assurance(mode))
+                    {
+                        action_error = Some(error);
+                    }
                 }
                 if let Some(value) = values.get("round_seconds").and_then(Value::as_f64) {
                     config.round_seconds = value.clamp(1.0, 120.0);
@@ -733,24 +827,50 @@ impl DemoServer {
             _ => {}
         }
         {
-            let mut takers=self.taker_sessions.lock().expect("taker sessions lock");
-            if room.seat_of(session).is_some_and(|seat|seat.kind==TAKER){takers.insert(session.to_string());}else{takers.remove(session);}
+            let mut takers = self.taker_sessions.lock().expect("taker sessions lock");
+            if room.seat_of(session).is_some_and(|seat| seat.kind == TAKER) {
+                takers.insert(session.to_string());
+            } else {
+                takers.remove(session);
+            }
         }
         drop(room);
         if wants_round {
-            if self.submitting.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            if self
+                .submitting
+                .swap(true, std::sync::atomic::Ordering::AcqRel)
+            {
                 action_error = Some("a round is already in progress".into());
             } else {
-                let (room, config, connections, next_round, writer, submitting, taker_sessions) =
-                    (self.room.clone(), self.config.clone(), self.connections.clone(), self.next_round.clone(), writer.clone(), self.submitting.clone(), self.taker_sessions.clone());
+                let (room, config, connections, next_round, writer, submitting, taker_sessions) = (
+                    self.room.clone(),
+                    self.config.clone(),
+                    self.connections.clone(),
+                    self.next_round.clone(),
+                    writer.clone(),
+                    self.submitting.clone(),
+                    self.taker_sessions.clone(),
+                );
                 thread::spawn(move || {
                     if let Err(reason) = play_round(&room, &config, &connections, &next_round) {
-                        let payload = serde_json::to_vec(&json!({"type":"refused","reason":reason})).unwrap_or_default();
-                        let _ = writer.lock().expect("demo writer lock").write_all(&server_frame(TEXT, &payload));
+                        let payload =
+                            serde_json::to_vec(&json!({"type":"refused","reason":reason}))
+                                .unwrap_or_default();
+                        let _ = writer
+                            .lock()
+                            .expect("demo writer lock")
+                            .write_all(&server_frame(TEXT, &payload));
                     }
                     {
-                        let current=room.lock().expect("demo room lock");
-                        taker_sessions.lock().expect("taker sessions lock").retain(|session|current.seat_of(session).is_some_and(|seat|seat.kind==TAKER));
+                        let current = room.lock().expect("demo room lock");
+                        taker_sessions
+                            .lock()
+                            .expect("taker sessions lock")
+                            .retain(|session| {
+                                current
+                                    .seat_of(session)
+                                    .is_some_and(|seat| seat.kind == TAKER)
+                            });
                     }
                     submitting.store(false, std::sync::atomic::Ordering::Release);
                     broadcast(&room, &config, &connections, &next_round);

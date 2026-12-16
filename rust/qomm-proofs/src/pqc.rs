@@ -55,7 +55,9 @@ impl PqcLiquidityAuditProof {
         remaining: AmountOpening,
     ) -> Result<Self, String> {
         if *venue_id == [0u8; 32] || *rfq_id == [0u8; 32] {
-            return Err("QOMM PQC liquidity audit requires non-zero venue_id and rfq_id".to_owned());
+            return Err(
+                "QOMM PQC liquidity audit requires non-zero venue_id and rfq_id".to_owned(),
+            );
         }
         policy
             .require_proof_security(ProofSecurity::PostQuantum)
@@ -120,7 +122,9 @@ impl PqcLiquidityAuditProof {
         expected_quoted: HashCommitment,
     ) -> Result<(), String> {
         if *expected_venue_id == [0u8; 32] || *expected_rfq_id == [0u8; 32] {
-            return Err("QOMM PQC liquidity audit requires non-zero venue_id and rfq_id".to_owned());
+            return Err(
+                "QOMM PQC liquidity audit requires non-zero venue_id and rfq_id".to_owned(),
+            );
         }
         expected_policy
             .require_proof_security(ProofSecurity::PostQuantum)
@@ -155,7 +159,9 @@ impl PqcLiquidityAuditProof {
             || self.quoted.commitment != expected_quoted.0.to_vec()
             || self.remaining.object_context != rem_ctx
         {
-            return Err("QOMM PQC liquidity audit context or canonical commitment mismatch".to_owned());
+            return Err(
+                "QOMM PQC liquidity audit context or canonical commitment mismatch".to_owned(),
+            );
         }
         verify_range(
             DEFAULT_PQC_PROOF_LEVEL,

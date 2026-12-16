@@ -58,10 +58,15 @@ impl ExecutionProgress {
         let mut state = self.0.lock().expect("execution progress lock");
         for entry in std::fs::read_dir(directory).map_err(|error| error.to_string())? {
             let path = entry.map_err(|error| error.to_string())?.path();
-            if path.extension().and_then(|part| part.to_str()) != Some("json") { continue; }
-            let mut value: Value = serde_json::from_slice(&std::fs::read(&path).map_err(|error| error.to_string())?)
-                .map_err(|error| format!("invalid execution history: {error}"))?;
-            let run = value["run"].as_u64().ok_or("execution history is missing its run id")?;
+            if path.extension().and_then(|part| part.to_str()) != Some("json") {
+                continue;
+            }
+            let mut value: Value =
+                serde_json::from_slice(&std::fs::read(&path).map_err(|error| error.to_string())?)
+                    .map_err(|error| format!("invalid execution history: {error}"))?;
+            let run = value["run"]
+                .as_u64()
+                .ok_or("execution history is missing its run id")?;
             if value["active"] == true {
                 value["active"] = json!(false);
                 value["status"] = json!("interrupted");
@@ -74,14 +79,23 @@ impl ExecutionProgress {
     }
 
     pub fn history(&self, run: u64) -> Option<Value> {
-        self.0.lock().expect("execution progress lock").history.get(&run).cloned()
+        self.0
+            .lock()
+            .expect("execution progress lock")
+            .history
+            .get(&run)
+            .cloned()
     }
 
-    pub fn provisional(&self, value:Value) { *self.1.lock().expect("private progress lock")=Some(value); }
-    pub fn private_provisional(&self)->Option<Value>{ self.1.lock().expect("private progress lock").clone() }
+    pub fn provisional(&self, value: Value) {
+        *self.1.lock().expect("private progress lock") = Some(value);
+    }
+    pub fn private_provisional(&self) -> Option<Value> {
+        self.1.lock().expect("private progress lock").clone()
+    }
 
     pub fn start(&self, nodes: usize) {
-        *self.1.lock().expect("private progress lock")=None;
+        *self.1.lock().expect("private progress lock") = None;
         let mut state = self.0.lock().expect("execution progress lock");
         let now = Instant::now();
         let history_dir = state.history_dir.clone();
@@ -94,7 +108,10 @@ impl ExecutionProgress {
             stage: "policy",
             started: Some(now),
             stage_started: Some(now),
-            started_at_ms: SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64,
+            started_at_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64,
             history_dir,
             history,
             nodes: (0..nodes)
@@ -162,7 +179,12 @@ impl ExecutionProgress {
                 entry.ended = Some(Instant::now());
                 let step = entry.step;
                 state.revision += 1;
-                record_transfer(&mut state, node, step, if status == "done" { "received" } else { status });
+                record_transfer(
+                    &mut state,
+                    node,
+                    step,
+                    if status == "done" { "received" } else { status },
+                );
             }
         }
     }
@@ -200,35 +222,35 @@ impl ExecutionProgress {
 }
 
 fn state_snapshot(state: &State) -> Value {
-        let now = state.ended.unwrap_or_else(Instant::now);
-        let elapsed = |started: Option<Instant>, ended: Option<Instant>| {
-            started
-                .map(|start| {
-                    ended
-                        .unwrap_or(now)
-                        .saturating_duration_since(start)
-                        .as_millis() as u64
-                })
-                .unwrap_or(0)
-        };
-        json!({
-            "type": "progress", "run": state.run, "revision": state.revision,
-            "active": state.active, "status": state.status, "stage": state.stage,
-            "started_at_ms": state.started_at_ms,
-            "elapsed_ms": elapsed(state.started, state.ended),
-            "stage_ms": elapsed(state.stage_started, state.ended),
-            "events": state.events,
-            "optimistic": state.optimistic,
-            "transfers": state.transfers.iter().map(|entry| json!({
-                "stage": entry.stage, "step": entry.step, "status": entry.status,
-                "nodes": entry.nodes, "count": entry.count,
-                "first_ms": entry.first_ms, "last_ms": entry.last_ms,
-            })).collect::<Vec<_>>(),
-            "nodes": state.nodes.iter().enumerate().map(|(node, entry)| json!({
-                "node": node, "status": entry.status, "step": entry.step,
-                "elapsed_ms": elapsed(entry.started, entry.ended),
-            })).collect::<Vec<_>>()
-        })
+    let now = state.ended.unwrap_or_else(Instant::now);
+    let elapsed = |started: Option<Instant>, ended: Option<Instant>| {
+        started
+            .map(|start| {
+                ended
+                    .unwrap_or(now)
+                    .saturating_duration_since(start)
+                    .as_millis() as u64
+            })
+            .unwrap_or(0)
+    };
+    json!({
+        "type": "progress", "run": state.run, "revision": state.revision,
+        "active": state.active, "status": state.status, "stage": state.stage,
+        "started_at_ms": state.started_at_ms,
+        "elapsed_ms": elapsed(state.started, state.ended),
+        "stage_ms": elapsed(state.stage_started, state.ended),
+        "events": state.events,
+        "optimistic": state.optimistic,
+        "transfers": state.transfers.iter().map(|entry| json!({
+            "stage": entry.stage, "step": entry.step, "status": entry.status,
+            "nodes": entry.nodes, "count": entry.count,
+            "first_ms": entry.first_ms, "last_ms": entry.last_ms,
+        })).collect::<Vec<_>>(),
+        "nodes": state.nodes.iter().enumerate().map(|(node, entry)| json!({
+            "node": node, "status": entry.status, "step": entry.step,
+            "elapsed_ms": elapsed(entry.started, entry.ended),
+        })).collect::<Vec<_>>()
+    })
 }
 
 fn archive(state: &mut State) {
@@ -246,20 +268,34 @@ fn archive(state: &mut State) {
             std::fs::File::open(directory)?.sync_all()
         })();
         state.history_error = saved.is_err();
-        if let Err(error) = saved { eprintln!("execution history could not be saved: {error}"); }
+        if let Err(error) = saved {
+            eprintln!("execution history could not be saved: {error}");
+        }
     }
 }
 
 fn record_transfer(state: &mut State, node: usize, step: &'static str, status: &'static str) {
-    let elapsed_ms = state.started.map(|start| start.elapsed().as_millis() as u64).unwrap_or(0);
-    if let Some(entry) = state.transfers.iter_mut().find(|entry| entry.stage == state.stage && entry.step == step && entry.status == status) {
+    let elapsed_ms = state
+        .started
+        .map(|start| start.elapsed().as_millis() as u64)
+        .unwrap_or(0);
+    if let Some(entry) = state
+        .transfers
+        .iter_mut()
+        .find(|entry| entry.stage == state.stage && entry.step == step && entry.status == status)
+    {
         entry.nodes.insert(node);
         entry.count += 1;
         entry.last_ms = elapsed_ms;
     } else {
         state.transfers.push(Transfer {
-            stage: state.stage, step, status, nodes: BTreeSet::from([node]),
-            count: 1, first_ms: elapsed_ms, last_ms: elapsed_ms,
+            stage: state.stage,
+            step,
+            status,
+            nodes: BTreeSet::from([node]),
+            count: 1,
+            first_ms: elapsed_ms,
+            last_ms: elapsed_ms,
         });
     }
     state.events.push(json!({
@@ -286,11 +322,21 @@ pub fn node_step(path: &str, request: &Value) -> &'static str {
             | "frost_dkg_round1"
             | "frost_dkg_round2"
             | "frost_dkg_finalize" => "prepare",
-            "frost_commit" | "frost_sign" | "authorize_typed"
-            | "authorize_zkpi" | "authorize_reserve_payment" | "authorize_reserve_typed"
-            | "authorize_standing_pool_allocation" | "sign_publication"
-            | "sign_admission_attestation" | "sign_execution_attestation" => "signature",
-            "quote_evaluations" | "quote_bind" | "quote_relation_bind" | "quote_finalize" | "maker_handle_evaluation" => "quote_proof",
+            "frost_commit"
+            | "frost_sign"
+            | "authorize_typed"
+            | "authorize_zkpi"
+            | "authorize_reserve_payment"
+            | "authorize_reserve_typed"
+            | "authorize_standing_pool_allocation"
+            | "sign_publication"
+            | "sign_admission_attestation"
+            | "sign_execution_attestation" => "signature",
+            "quote_evaluations"
+            | "quote_bind"
+            | "quote_relation_bind"
+            | "quote_finalize"
+            | "maker_handle_evaluation" => "quote_proof",
             "zkpi_evaluations" | "zkpi_bind" => "zkpi_proof",
             "limit_evaluations" | "limit_bind" => "limit_proof",
             "pool_remainder_evaluations" | "pool_remainder_bind" => "pool_proof",
@@ -310,7 +356,11 @@ mod tests {
 
     #[test]
     fn completed_history_survives_restart_and_is_not_replaced_by_a_new_run() {
-        let directory = std::env::temp_dir().join(format!("qomm-progress-{}-{}", std::process::id(), rand::random::<u64>()));
+        let directory = std::env::temp_dir().join(format!(
+            "qomm-progress-{}-{}",
+            std::process::id(),
+            rand::random::<u64>()
+        ));
         let first = ExecutionProgress::default();
         first.load_history(&directory).unwrap();
         first.start(7);

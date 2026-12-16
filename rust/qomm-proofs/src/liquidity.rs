@@ -312,7 +312,12 @@ pub fn verify_liquidity_for_policy(
                     .to_owned()
             })?;
     }
-    if verify_liquidity(key, proof, expected_eligibility_commitments, quote_statement_digest) {
+    if verify_liquidity(
+        key,
+        proof,
+        expected_eligibility_commitments,
+        quote_statement_digest,
+    ) {
         Ok(())
     } else {
         Err("invalid liquidity proof".to_owned())

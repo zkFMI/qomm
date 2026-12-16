@@ -6,13 +6,13 @@ use qomm_mpc::inputs::{build_inputs, InputConfig};
 use qomm_mpc::program::{
     build_program, pow2_ceil, CheckMode, Mode, ProgramConfig, Reference, ED25519_ORDER, FIELDS,
 };
-use zkfmi_zk::pedersen::Pedersen;
 use rand::rngs::OsRng;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
+use zkfmi_zk::pedersen::Pedersen;
 
 struct Options {
     root: PathBuf,

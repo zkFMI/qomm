@@ -86,9 +86,7 @@ use zkpi_committee::pretrade_authority::{
     PretradeAcknowledgement, PretradeReservationBinding, ReservationParty,
 };
 use zkpi_committee::proof_client::ProofPartyRpc;
-use zkpi_committee::proof_codec::{
-    encode_dvp_proofs,  encode_threshold_range,
-};
+use zkpi_committee::proof_codec::{encode_dvp_proofs, encode_threshold_range};
 use zkpi_committee::proof_party::{ProofParty, ProofPartyConfig, ProofRequest, ProofResponse};
 use zkpi_committee::resident_mpc::{
     combine_partial_commitments, commit_standing_pool_remainder_with_store, rebind_standing_pool,
@@ -977,7 +975,10 @@ impl DistributedMpcEngine {
         Ok(Self {
             endpoints,
             assurance: match std::env::var("QOMM_ASSURANCE_STATE") {
-                Ok(path) if std::path::Path::new(&path).exists() => serde_json::from_slice(&std::fs::read(path).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?,
+                Ok(path) if std::path::Path::new(&path).exists() => {
+                    serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?
+                }
                 _ => zkpi_committee::optimistic::AssuranceSelection::from_environment()?,
             },
             progress: crate::progress::ExecutionProgress::default(),
@@ -2403,39 +2404,72 @@ impl MpcQuoteEngine for DistributedMpcEngine {
     fn set_assurance(&mut self, mode: &str) -> Result<(), String> {
         use zkpi_committee::optimistic::AssuranceSelection;
         if self.retained_corporate.is_some() || self.preclaimed_replay.is_some() {
-            return Err("finish or release the retained corporate request before changing assurance".into());
+            return Err(
+                "finish or release the retained corporate request before changing assurance".into(),
+            );
         }
-        let path = std::env::var("QOMM_ASSURANCE_STATE").map_err(|_| "persistent assurance selection is not configured")?;
+        let path = std::env::var("QOMM_ASSURANCE_STATE")
+            .map_err(|_| "persistent assurance selection is not configured")?;
         let selected = match mode {
             "joint_proof" => AssuranceSelection::JointProof,
             "optimistic" => {
-                let policy = hex::decode(std::env::var("ZKPI_OPTIMISTIC_POLICY_ID").map_err(|_| "optimistic policy is not enrolled")?).map_err(|e|e.to_string())?.try_into().map_err(|_| "invalid policy ID")?;
-                let proposer_party = std::env::var("ZKPI_OPTIMISTIC_PROPOSER_PARTY").unwrap_or_else(|_| "1".into()).parse::<usize>().map_err(|e| e.to_string())?;
-                if proposer_party == 0 || proposer_party > self.n_parties { return Err("invalid proposer party".into()); }
-                self.defmi_market.as_ref().ok_or("native DeFMI required")?.optimistic_client().policy(policy)?;
-                AssuranceSelection::Optimistic {policy, proposer_party}
-            },
+                let policy = hex::decode(
+                    std::env::var("ZKPI_OPTIMISTIC_POLICY_ID")
+                        .map_err(|_| "optimistic policy is not enrolled")?,
+                )
+                .map_err(|e| e.to_string())?
+                .try_into()
+                .map_err(|_| "invalid policy ID")?;
+                let proposer_party = std::env::var("ZKPI_OPTIMISTIC_PROPOSER_PARTY")
+                    .unwrap_or_else(|_| "1".into())
+                    .parse::<usize>()
+                    .map_err(|e| e.to_string())?;
+                if proposer_party == 0 || proposer_party > self.n_parties {
+                    return Err("invalid proposer party".into());
+                }
+                self.defmi_market
+                    .as_ref()
+                    .ok_or("native DeFMI required")?
+                    .optimistic_client()
+                    .policy(policy)?;
+                AssuranceSelection::Optimistic {
+                    policy,
+                    proposer_party,
+                }
+            }
             _ => return Err("unknown assurance mode".into()),
         };
         let temporary = format!("{path}.tmp");
-        std::fs::write(&temporary, serde_json::to_vec(&selected).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
-        std::fs::File::open(&temporary).and_then(|f|f.sync_all()).map_err(|e|e.to_string())?;
-        std::fs::rename(&temporary, &path).map_err(|e|e.to_string())?;
+        std::fs::write(
+            &temporary,
+            serde_json::to_vec(&selected).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        std::fs::File::open(&temporary)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| e.to_string())?;
+        std::fs::rename(&temporary, &path).map_err(|e| e.to_string())?;
         self.assurance = selected;
         Ok(())
     }
     fn challenge_handler(&self) -> Option<crate::mpc::ChallengeHandler> {
-        if std::env::var("QOMM_PUBLIC_DEVELOPMENT_CHALLENGE").as_deref() != Ok("1") { return None; }
+        if std::env::var("QOMM_PUBLIC_DEVELOPMENT_CHALLENGE").as_deref() != Ok("1") {
+            return None;
+        }
         let rpc = self.defmi_market.as_ref()?.shared_rpc();
         Some(std::sync::Arc::new(move |claim| {
             use zkpi_committee::optimistic::{Challenge, ClaimStatus};
-            let client = zkpi_defmi_sdk::optimistic::OptimisticClient {rpc: &rpc};
+            let client = zkpi_defmi_sdk::optimistic::OptimisticClient { rpc: &rpc };
             let before = client.claim(claim)?;
-            if !matches!(before.status, ClaimStatus::Pending) { return Err("claim is not pending".into()); }
+            if !matches!(before.status, ClaimStatus::Pending) {
+                return Err("claim is not pending".into());
+            }
             // Explicitly enabled public-development fixture, never an operator key.
-            let key = zkpi_committee::application_crypto::SigningKey::from_bytes(&[91;64]);
+            let key = zkpi_committee::application_crypto::SigningKey::from_bytes(&[91; 64]);
             let receipt = client.challenge(&Challenge::signed(claim, &key)?)?;
-            Ok(serde_json::json!({"claim_id":hex::encode(claim),"tx_id":receipt.tx_id,"height":receipt.height,"after_root":hex::encode(receipt.after_root)}))
+            Ok(
+                serde_json::json!({"claim_id":hex::encode(claim),"tx_id":receipt.tx_id,"height":receipt.height,"after_root":hex::encode(receipt.after_root)}),
+            )
         }))
     }
 
@@ -3532,10 +3566,19 @@ impl MpcQuoteEngine for DistributedMpcEngine {
                 let application_binding = execution_plan.binding_digest();
                 let execution = execution_plan.into_product_request();
                 let load_method = match self.assurance {
-                    zkpi_committee::optimistic::AssuranceSelection::Optimistic { .. } => "load_or_resume_quote",
+                    zkpi_committee::optimistic::AssuranceSelection::Optimistic { .. } => {
+                        "load_or_resume_quote"
+                    }
                     zkpi_committee::optimistic::AssuranceSelection::JointProof => "load",
                 };
-                load_quote_parties(&mut proof_parties, &round_id, execution_generation, job_id, job_id, load_method)?;
+                load_quote_parties(
+                    &mut proof_parties,
+                    &round_id,
+                    execution_generation,
+                    job_id,
+                    job_id,
+                    load_method,
+                )?;
                 let request_context = admission.mandate_digest;
                 let asset = usize::try_from(request.asset)
                     .ok()
@@ -3610,17 +3653,35 @@ impl MpcQuoteEngine for DistributedMpcEngine {
                 })?;
                 self.progress.stage("proof");
                 let (quote, recovery_admission) = match &self.assurance {
-                    zkpi_committee::optimistic::AssuranceSelection::JointProof =>
-                        (prove_complete_quote(&mut proof_parties, &quote_request)?.into(), None),
-                    zkpi_committee::optimistic::AssuranceSelection::Optimistic { policy, proposer_party } => {
-                        let market = self.defmi_market.as_ref().ok_or("optimistic execution requires canonical DeFMI")?;
-                        let admission = market.admit_optimistic_quote(*policy, &quote_request, wall_now)?;
-                        let (quote, _) = zkpi_committee::product_proof_coordinator::propose_optimistic_quote(
-                            &mut proof_parties, &quote_request, &admission, *proposer_party,
-                        )?;
-                        if let zkpi_committee::quote_authorization::QuoteAuthorization::Optimistic(q) = &quote {
+                    zkpi_committee::optimistic::AssuranceSelection::JointProof => (
+                        prove_complete_quote(&mut proof_parties, &quote_request)?.into(),
+                        None,
+                    ),
+                    zkpi_committee::optimistic::AssuranceSelection::Optimistic {
+                        policy,
+                        proposer_party,
+                    } => {
+                        let market = self
+                            .defmi_market
+                            .as_ref()
+                            .ok_or("optimistic execution requires canonical DeFMI")?;
+                        let admission =
+                            market.admit_optimistic_quote(*policy, &quote_request, wall_now)?;
+                        let (quote, _) =
+                            zkpi_committee::product_proof_coordinator::propose_optimistic_quote(
+                                &mut proof_parties,
+                                &quote_request,
+                                &admission,
+                                *proposer_party,
+                            )?;
+                        if let zkpi_committee::quote_authorization::QuoteAuthorization::Optimistic(
+                            q,
+                        ) = &quote
+                        {
                             market.optimistic_client().propose(&q.proposal)?;
-                            self.progress.optimistic_claim(&market.optimistic_client().claim(q.proposal.id()?)?);
+                            self.progress.optimistic_claim(
+                                &market.optimistic_client().claim(q.proposal.id()?)?,
+                            );
                             if verified && filled {
                                 self.progress.provisional(json!({"asset":request.asset,"quantity":request.qty,"price":outcome.price,"settled":false}));
                             }
@@ -3629,27 +3690,53 @@ impl MpcQuoteEngine for DistributedMpcEngine {
                     }
                 };
                 let optimistic_proposal = match &quote {
-                    zkpi_committee::quote_authorization::QuoteAuthorization::Optimistic(q) => Some(q.proposal.clone()),
+                    zkpi_committee::quote_authorization::QuoteAuthorization::Optimistic(q) => {
+                        Some(q.proposal.clone())
+                    }
                     _ => None,
                 };
                 let quote_digest = quote.verify()?;
                 // Service challenges before beginning the financial proofs. Their
                 // duration must not consume the challenge response window.
                 if let Some(proposal) = &optimistic_proposal {
-                    let market = self.defmi_market.as_ref().ok_or("optimistic execution requires canonical DeFMI")?;
-                    market.optimistic_client().await_finality(proposal, || {
-                        load_quote_parties(&mut proof_parties, &round_id, execution_generation, job_id, quote_digest, "resume_quote")?;
-                        let prepared = zkpi_committee::product_proof_coordinator::prepare_complete_quote(
-                            &mut proof_parties, &quote_request,
-                        )?;
-                        zkpi_committee::product_proof_coordinator::accept_optimistic_quote(
-                            &mut proof_parties, job_id, recovery_admission.as_ref().ok_or("missing original optimistic admission")?, &quote,
-                        )?;
-                        let proof = zkpi_committee::product_proof_coordinator::prove_prepared_quote(
-                            &mut proof_parties, &quote_request, prepared,
-                        )?;
-                        zkpi_committee::proof_codec::encode_quote_verification(&proof)
-                    }, |claim| self.progress.optimistic_claim(claim))?;
+                    let market = self
+                        .defmi_market
+                        .as_ref()
+                        .ok_or("optimistic execution requires canonical DeFMI")?;
+                    market.optimistic_client().await_finality(
+                        proposal,
+                        || {
+                            load_quote_parties(
+                                &mut proof_parties,
+                                &round_id,
+                                execution_generation,
+                                job_id,
+                                quote_digest,
+                                "resume_quote",
+                            )?;
+                            let prepared =
+                                zkpi_committee::product_proof_coordinator::prepare_complete_quote(
+                                    &mut proof_parties,
+                                    &quote_request,
+                                )?;
+                            zkpi_committee::product_proof_coordinator::accept_optimistic_quote(
+                                &mut proof_parties,
+                                job_id,
+                                recovery_admission
+                                    .as_ref()
+                                    .ok_or("missing original optimistic admission")?,
+                                &quote,
+                            )?;
+                            let proof =
+                                zkpi_committee::product_proof_coordinator::prove_prepared_quote(
+                                    &mut proof_parties,
+                                    &quote_request,
+                                    prepared,
+                                )?;
+                            zkpi_committee::proof_codec::encode_quote_verification(&proof)
+                        },
+                        |claim| self.progress.optimistic_claim(claim),
+                    )?;
                 }
                 let settlement_key = Pedersen::new(b"qomm:defmi:v1");
                 let limit_blinding = Scalar::from(round_slot.saturating_add(101));
@@ -4051,7 +4138,11 @@ impl MpcQuoteEngine for DistributedMpcEngine {
                     maker_reserve_receipt_digest,
                     taker_reserve_receipt_digest: taker_reservation_receipt.reserve_receipt_digest,
                     quote_proof_digest: quote_digest,
-                    market_statement_digest: proof.handoff.quote_verification.public().market_digest,
+                    market_statement_digest: proof
+                        .handoff
+                        .quote_verification
+                        .public()
+                        .market_digest,
                     before_state_root: settlement_root,
                 };
                 // All one-use proof outputs now exist. Consume every signer and
@@ -4277,9 +4368,10 @@ impl MpcQuoteEngine for DistributedMpcEngine {
                 })?;
                 let evidence = ProductSettlementEvidence {
                     typed_instruction: typed_wire::encode(&typed),
-                    quote_verification: zkpi_committee::quote_authorization::encode_quote_authorization(
-                        &proof.handoff.quote_verification,
-                    )?,
+                    quote_verification:
+                        zkpi_committee::quote_authorization::encode_quote_authorization(
+                            &proof.handoff.quote_verification,
+                        )?,
                     price_limit_proof: encode_threshold_range(&proof.handoff.price_limit_proof)?,
                     dvp_proofs: encode_dvp_proofs(&proof.handoff.dvp_proofs)?,
                     mpc_execution_attestations: proof.execution_attestations.clone(),
@@ -6171,13 +6263,18 @@ fn load_quote_parties(
 ) -> Result<(), String> {
     for (node, party) in parties.iter_mut().enumerate() {
         let persistence = execution_persistence_path(round_id, generation, node)?;
-        let loaded = party.call(method, json!({
-            "job_id": hex::encode(job_id),
-            "persistence": persistence,
-            "quote_digest": hex::encode(quote_digest),
-        }))?;
+        let loaded = party.call(
+            method,
+            json!({
+                "job_id": hex::encode(job_id),
+                "persistence": persistence,
+                "quote_digest": hex::encode(quote_digest),
+            }),
+        )?;
         if loaded.get("party").and_then(Value::as_u64) != Some(node as u64 + 1) {
-            return Err(format!("proof node {node} loaded another node's MPC persistence"));
+            return Err(format!(
+                "proof node {node} loaded another node's MPC persistence"
+            ));
         }
     }
     Ok(())

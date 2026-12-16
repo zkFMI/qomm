@@ -3,8 +3,8 @@
 //! beta comes from `qomm-sim`, the same numerical implementation used by the
 //! DP audit, rather than being copied into the harness.
 
-use zkfmi_measure::beta::beta_ppf;
 use serde_json::{json, Value};
+use zkfmi_measure::beta::beta_ppf;
 
 pub fn t_critical(n: usize, alpha: f64) -> Result<f64, &'static str> {
     if n < 2 {
