@@ -390,7 +390,7 @@ dependencies = [
 [[package]]
 name = "defmi"
 version = "0.1.0"
-source = "git+https://github.com/zkFMI/defmi.git?rev=347d0eb75cf0dfb14a0eecc062464261805cff6e#347d0eb75cf0dfb14a0eecc062464261805cff6e"
+source = "git+https://github.com/zkFMI/defmi.git?rev=61c0f1b2d0279854707a8a82835df6c5f5b48aaf#61c0f1b2d0279854707a8a82835df6c5f5b48aaf"
 dependencies = [
  "base64",
  "bulletproofs",
@@ -2041,7 +2041,7 @@ dependencies = [
 [[package]]
 name = "zkfmi-dsl"
 version = "0.1.0"
-source = "git+https://github.com/zkFMI/defmi.git?rev=347d0eb75cf0dfb14a0eecc062464261805cff6e#347d0eb75cf0dfb14a0eecc062464261805cff6e"
+source = "git+https://github.com/zkFMI/defmi.git?rev=61c0f1b2d0279854707a8a82835df6c5f5b48aaf#61c0f1b2d0279854707a8a82835df6c5f5b48aaf"
 dependencies = [
  "hex",
  "serde",
@@ -2130,7 +2130,7 @@ dependencies = [
 [[package]]
 name = "zkpi-defmi-sdk"
 version = "0.1.0"
-source = "git+https://github.com/zkFMI/defmi.git?rev=347d0eb75cf0dfb14a0eecc062464261805cff6e#347d0eb75cf0dfb14a0eecc062464261805cff6e"
+source = "git+https://github.com/zkFMI/defmi.git?rev=61c0f1b2d0279854707a8a82835df6c5f5b48aaf#61c0f1b2d0279854707a8a82835df6c5f5b48aaf"
 dependencies = [
  "base64",
  "curve25519-dalek",
