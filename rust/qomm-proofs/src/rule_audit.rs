@@ -104,11 +104,19 @@ pub struct RuleAudit {
     /// One aggregated range proof over every secret's declared band.
     pub declared_ranges: Option<(RangeProof, Vec<CompressedRistretto>, Vec<String>)>,
     pub steps: Vec<Step>,
+    /// Cryptographically verified output commitments derived from the rule AST.
     pub outputs: BTreeMap<String, RistrettoPoint>,
+    /// Prover-side cleartext evaluations for convenience; NOT verified by
+    /// [`RuleVerifier`] (which checks committed relations without opening).
     pub output_values: BTreeMap<String, i128>,
 }
 
 impl RuleAudit {
+    /// Returns the map of output commitments verified by [`RuleVerifier`].
+    pub fn output_commitments(&self) -> &BTreeMap<String, RistrettoPoint> {
+        &self.outputs
+    }
+
     pub fn size(&self) -> BTreeMap<&'static str, usize> {
         let mut counts = BTreeMap::new();
         for step in &self.steps {
@@ -643,26 +651,28 @@ impl RuleProver {
                 1
             }
         };
-        Ok(self.as_bit(result, label, &tag, steps, rng))
+        let _ = result;
+        Ok(self.as_satisfied_bit(label, &tag, steps, rng))
     }
 
-    /// Commit a comparison's result and prove it really is a bit.
-    fn as_bit<R: RngCore + CryptoRng>(
+    /// Commit a satisfied comparison's result (`1`), prove it is a bit, and pin
+    /// the commitment to `1` (`commitment - g == 0`) so a prover can never
+    /// substitute `0` for a verified comparison in downstream `And`/`signed` ops.
+    fn as_satisfied_bit<R: RngCore + CryptoRng>(
         &self,
-        value: i128,
         label: &str,
         tag: &[u8],
         steps: &mut Vec<Step>,
         rng: &mut R,
     ) -> Wire {
         let blinding = Scalar::random(rng);
-        let commitment = self.key.commit(&scalar(value), &blinding);
+        let commitment = self.key.commit(&scalar(1), &blinding);
         let bit_tag = [tag, b":bit"].concat();
         let proof = prove_bit(
             &self.key,
             &mut transcript(&bit_tag),
             &commitment,
-            value == 1,
+            true,
             &blinding,
             rng,
         );
@@ -672,11 +682,26 @@ impl RuleProver {
             proof: Box::new(proof),
             tag: bit_tag,
         });
+        let one_diff = commitment - self.key.g;
+        let one_tag = [tag, b":one"].concat();
+        let one_proof = prove_zero_opening(
+            &self.key,
+            &mut transcript(&one_tag),
+            &one_diff,
+            &blinding,
+            rng,
+        );
+        steps.push(Step::Equality {
+            label: label.into(),
+            commitment: one_diff,
+            proof: Box::new(one_proof),
+            tag: one_tag,
+        });
         Wire {
-            value,
+            value: 1,
             blinding,
             commitment,
-            interval: Interval { lo: 0, hi: 1 },
+            interval: Interval { lo: 1, hi: 1 },
         }
     }
 
@@ -1279,6 +1304,34 @@ impl RuleVerifier {
         }
         if !verify_bit(&self.key, &mut transcript(tag), commitment, proof) {
             return Err("a bit step of the audit failed".into());
+        }
+        let one_tag = [expected_tag, b":one"].concat();
+        let one_step = Self::next_step(steps, cursor, "equality", step_counts)?;
+        let Step::Equality {
+            label: one_label,
+            commitment: one_diff,
+            proof: one_proof,
+            tag: actual_one_tag,
+        } = one_step
+        else {
+            return Err(format!(
+                "expected equality step pinning comparison bit to 1, found {}",
+                one_step.kind()
+            ));
+        };
+        if one_label != expected_label || actual_one_tag.as_slice() != one_tag.as_slice() {
+            return Err("comparison pin equality label or tag does not match rule".into());
+        }
+        if *one_diff != *commitment - self.key.g {
+            return Err("comparison pin commitment does not equal bit - g".into());
+        }
+        if !verify_zero_opening(
+            &self.key,
+            &mut transcript(actual_one_tag),
+            one_diff,
+            one_proof,
+        ) {
+            return Err("comparison pin equality step failed".into());
         }
         Ok(*commitment)
     }
